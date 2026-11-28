@@ -346,7 +346,7 @@ func gListModelPaths(model uintptr) []string {
 	defer gObjectUnref(model)
 	n := gListModelGetNItems(model)
 	paths := make([]string, 0, n)
-	for i := uint32(0); i < n; i++ {
+	for i := range n {
 		file := gListModelGetItem(model, i) // transfer full (a ref)
 		if file == 0 {
 			continue

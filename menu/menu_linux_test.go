@@ -82,3 +82,25 @@ func TestNoWindowIsUnsupported(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}
 }
+
+func TestMarkWindowGone(t *testing.T) {
+	bindMu.Lock()
+	bindSeq++
+	id := bindSeq
+	bindings[id] = &binding{}
+	bindMu.Unlock()
+	defer func() {
+		bindMu.Lock()
+		delete(bindings, id)
+		bindMu.Unlock()
+	}()
+
+	markWindowGone(id)
+
+	bindMu.Lock()
+	gone := bindings[id].windowGone
+	bindMu.Unlock()
+	if !gone {
+		t.Fatal("windowGone = false, want true")
+	}
+}

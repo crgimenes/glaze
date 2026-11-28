@@ -39,6 +39,8 @@ var (
 
 	gSignalConnectData       func(instance uintptr, signal string, handler, data, destroy uintptr, flags int) uint64
 	gSignalHandlerDisconnect func(instance uintptr, id uint64)
+	gObjectWeakRef           func(object, notify, data uintptr)
+	gObjectWeakUnref         func(object, notify, data uintptr)
 	gdkKeyvalToLower         func(keyval uint32) uint32
 	gdkUnicodeToKeyval       func(wc uint32) uint32
 	gdkKeyvalFromName        func(name string) uint32
@@ -55,6 +57,7 @@ var (
 
 	keyPressGTK3CB uintptr
 	keyPressGTK4CB uintptr
+	windowWeakCB   uintptr
 
 	bindMu   sync.Mutex
 	bindings = map[uintptr]*binding{} // id -> installed shortcuts
@@ -69,8 +72,9 @@ type shortcut struct {
 }
 
 type binding struct {
-	shortcuts []shortcut
-	dispatch  func(func())
+	shortcuts  []shortcut
+	dispatch   func(func())
+	windowGone bool
 }
 
 func ensureInit() error {
@@ -98,9 +102,18 @@ func load() error {
 	}
 	purego.RegisterLibFunc(&gSignalConnectData, gobject, "g_signal_connect_data")
 	purego.RegisterLibFunc(&gSignalHandlerDisconnect, gobject, "g_signal_handler_disconnect")
+	purego.RegisterLibFunc(&gObjectWeakRef, gobject, "g_object_weak_ref")
+	purego.RegisterLibFunc(&gObjectWeakUnref, gobject, "g_object_weak_unref")
 	purego.RegisterLibFunc(&gdkKeyvalToLower, gdk, "gdk_keyval_to_lower")
 	purego.RegisterLibFunc(&gdkUnicodeToKeyval, gdk, "gdk_unicode_to_keyval")
 	purego.RegisterLibFunc(&gdkKeyvalFromName, gdk, "gdk_keyval_from_name")
+
+	// Closing the window disposes the GtkWindow before main() runs defer
+	// m.Release(); mark it gone so Release skips touching a dead widget.
+	windowWeakCB = purego.NewCallback(func(data, whereTheObjectWas uintptr) uintptr {
+		markWindowGone(data)
+		return 0
+	})
 
 	if gtk4 {
 		purego.RegisterLibFunc(&gtkEventControllerKeyNew, gtk, "gtk_event_controller_key_new")
@@ -128,6 +141,15 @@ func load() error {
 		return handleKey(data, keyval, state)
 	})
 	return nil
+}
+
+func markWindowGone(id uintptr) {
+	bindMu.Lock()
+	b := bindings[id]
+	if b != nil {
+		b.windowGone = true
+	}
+	bindMu.Unlock()
 }
 
 // handleKey runs the shortcut matching keyval and state and reports whether
@@ -177,23 +199,31 @@ func set(items []Item, opts Options) (*Menu, error) {
 	bindMu.Unlock()
 	prev.Release()
 
-	var release func()
+	gObjectWeakRef(window, windowWeakCB, id)
+
+	var detach func()
 	if gtk4 {
 		ctrl := gtkEventControllerKeyNew()
 		gtkEventControllerSetPropagationPhase(ctrl, gtkPhaseCapture)
 		gSignalConnectData(ctrl, "key-pressed", keyPressGTK4CB, id, 0, 0)
 		gtkWidgetAddController(window, ctrl) // the window takes ownership
-		release = func() { gtkWidgetRemoveController(window, ctrl) }
+		detach = func() { gtkWidgetRemoveController(window, ctrl) }
 	} else {
 		handler := gSignalConnectData(window, "key-press-event", keyPressGTK3CB, id, 0, 0)
-		release = func() { gSignalHandlerDisconnect(window, handler) }
+		detach = func() { gSignalHandlerDisconnect(window, handler) }
 	}
 
 	m := &Menu{release: func() {
-		release()
 		bindMu.Lock()
+		b := bindings[id]
 		delete(bindings, id)
+		gone := b == nil || b.windowGone
 		bindMu.Unlock()
+		if gone {
+			return
+		}
+		gObjectWeakUnref(window, windowWeakCB, id)
+		detach()
 	}}
 	bindMu.Lock()
 	current = m

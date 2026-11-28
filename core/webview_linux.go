@@ -183,9 +183,10 @@ var (
 	notFoundTextFn   uintptr
 
 	// Library handles kept after ensureInit so other files (e.g. the file
-	// dialogs in dialog_linux.go) can lazily resolve extra symbols without
-	// re-dlopening or duplicating the soname-selection logic.
-	gtkLib, glibLib, webkitLib uintptr
+	// dialogs in dialog_linux.go and theme sync in theme_linux.go) can lazily
+	// resolve extra symbols without re-dlopening or duplicating the
+	// soname-selection logic.
+	gtkLib, glibLib, gobjectLib, webkitLib uintptr
 )
 
 func openFirst(names ...string) (uintptr, error) {
@@ -280,7 +281,7 @@ func ensureInitPreferring(preferGTK3 bool) error {
 			return
 		}
 
-		gtkLib, glibLib, webkitLib = gtk, glib, webkit
+		gtkLib, glibLib, gobjectLib, webkitLib = gtk, glib, gobject, webkit
 
 		purego.RegisterLibFunc(&gIdleAddFull, glib, "g_idle_add_full")
 		purego.RegisterLibFunc(&gMainContextIteration, glib, "g_main_context_iteration")
@@ -977,6 +978,7 @@ func (w *webview) windowInit(window uintptr) error {
 		if !gtkInit() {
 			return errors.New("webview: gtk_init_check failed (no display?)")
 		}
+		syncColorScheme()
 		if w.unthrottledHidden() {
 			w.window = newUnthrottledHiddenWindow()
 		} else {
