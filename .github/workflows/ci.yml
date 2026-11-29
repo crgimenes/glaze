@@ -1,6 +1,11 @@
 name: test
 
-on: [push, pull_request, workflow_dispatch]
+# Branches only: a tag push re-runs the matrix on a commit already tested.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
   linux:
