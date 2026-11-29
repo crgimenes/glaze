@@ -1,15 +1,5 @@
-// Desktop color-scheme synchronization on Linux.
-//
-// Plain GTK3 and GTK4 (without libadwaita) do not read the freedesktop portal
-// org.freedesktop.appearance.color-scheme setting, and WebKitGTK evaluates CSS
-// @media (prefers-color-scheme: ...) from GtkSettings'
-// gtk-application-prefer-dark-theme and gtk-theme-name properties. On modern
-// desktops (GNOME 42+, KDE Plasma, etc.) toggling Dark/Light updates the
-// portal and GSettings while leaving GtkSettings untouched, keeping WebKitGTK
-// stuck in light mode.
-//
-// This file mirrors the desktop preference into GtkSettings'
-// gtk-application-prefer-dark-theme property at startup and on live changes.
+// Plain GTK (no libadwaita) ignores the portal color-scheme, leaving
+// WebKitGTK's prefers-color-scheme stuck on light; mirror it into GtkSettings.
 
 package core
 
@@ -38,9 +28,7 @@ const (
 	portalCallTimeoutMsec    = 500
 )
 
-// gValue mirrors the size and alignment of GLib's GValue (GType + 2-word
-// data union). Only ever passed by pointer (*gValue) to g_value_* and
-// g_object_*_property.
+// GType + 2-word data union, 64-bit only; never passed by value.
 type gValue [3]uint64
 
 type linuxThemeState struct {
@@ -50,6 +38,9 @@ type linuxThemeState struct {
 	gsPref      colorSchemePref
 	gsTheme     string
 	gtkTheme    string
+	// GtkSettings value before we touched it (settings.ini or the app):
+	// what "no preference" falls back to instead of forcing light.
+	initialDark bool
 }
 
 var (
@@ -84,8 +75,6 @@ var (
 	gSettingsNew                    func(schemaID string) uintptr
 	gSettingsGetString              func(settings uintptr, key string) uintptr
 
-	// Kept alive in package globals so callback trampolines are never collected
-	// and GtkSettings remains accessible on signal callbacks.
 	themeGtkSettings    uintptr
 	themePortalSignalFn uintptr
 	themeGSSignalFn     uintptr
@@ -95,10 +84,8 @@ var (
 	themeApplying bool
 )
 
-// syncColorScheme binds the desktop color-scheme preference to GtkSettings once
-// per process. Must be called on the GTK UI thread after gtkInit succeeds.
+// UI thread only, after gtkInit succeeds.
 func syncColorScheme() {
-	// Respect an explicit GTK_THEME override from the user's environment.
 	if os.Getenv("GTK_THEME") != "" {
 		return
 	}
@@ -130,6 +117,7 @@ func initColorSchemeSync() {
 		return 0
 	})
 	gSignalConnectData(themeGtkSettings, "notify::gtk-theme-name", themeGtkNotifyFn, 0, 0, 0)
+	themeState.initialDark = readPreferDark(themeGtkSettings)
 	themeState.gtkTheme = readGtkThemeName(themeGtkSettings)
 
 	gio, err := openFirst("libgio-2.0.so.0")
@@ -332,18 +320,21 @@ func readGtkThemeName(settings uintptr) string {
 	return s
 }
 
+func readPreferDark(settings uintptr) bool {
+	var val gValue
+	gValueInit(&val, gTypeBoolean)
+	gObjectGetProperty(settings, "gtk-application-prefer-dark-theme", &val)
+	dark := gValueGetBoolean(&val)
+	gValueUnset(&val)
+	return dark
+}
+
 func applyResolvedTheme() {
 	if themeGtkSettings == 0 {
 		return
 	}
 	wantDark := resolvePreferDark(themeState)
-
-	var cur gValue
-	gValueInit(&cur, gTypeBoolean)
-	gObjectGetProperty(themeGtkSettings, "gtk-application-prefer-dark-theme", &cur)
-	isDark := gValueGetBoolean(&cur)
-	gValueUnset(&cur)
-	if isDark == wantDark {
+	if readPreferDark(themeGtkSettings) == wantDark {
 		return
 	}
 
@@ -374,10 +365,11 @@ func resolvePreferDark(st linuxThemeState) bool {
 			return false
 		}
 	}
-	if st.gtkTheme != "" {
-		return themeNameLooksDark(st.gtkTheme)
+	name := st.gtkTheme
+	if name == "" {
+		name = st.gsTheme
 	}
-	return themeNameLooksDark(st.gsTheme)
+	return st.initialDark || themeNameLooksDark(name)
 }
 
 func parseGSettingsColorScheme(v string) colorSchemePref {

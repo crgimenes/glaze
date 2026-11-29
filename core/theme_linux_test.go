@@ -68,6 +68,25 @@ func TestResolvePreferDark(t *testing.T) {
 			want: true,
 		},
 		{
+			name: "no preference keeps a dark GtkSettings baseline",
+			st: linuxThemeState{
+				hasPortal:   true,
+				portalPref:  colorSchemeNoPreference,
+				gtkTheme:    "Adwaita",
+				initialDark: true,
+			},
+			want: true,
+		},
+		{
+			name: "explicit light overrides a dark GtkSettings baseline",
+			st: linuxThemeState{
+				hasPortal:   true,
+				portalPref:  colorSchemePreferLight,
+				initialDark: true,
+			},
+			want: false,
+		},
+		{
 			name: "no portal uses gsettings theme fallback when gtkTheme empty",
 			st: linuxThemeState{
 				gsTheme: "Breeze-Dark",
