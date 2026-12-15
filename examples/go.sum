@@ -1,7 +1,7 @@
 github.com/crgimenes/devengine v0.0.20 h1:tIRVH5GRng6qCDxrFTrCq/MT2ijCBy0q0QWsw/P+zmM=
 github.com/crgimenes/devengine v0.0.20/go.mod h1:KjJ27h6JEfIXm8yH/sNwh5SGtxWjtyE5RHW50ipGIko=
-github.com/crgimenes/filo v0.1.5 h1:4QvSVV2Ga5SESoL/7drQsb2pPK2Pwwgt8ZCvlS1QxZ0=
-github.com/crgimenes/filo v0.1.5/go.mod h1:at6YbdrYygETZYeRNlqb5MwDHudvAnCHRIlMnfhaM14=
+github.com/crgimenes/filo v0.1.6 h1:Ws//i7Iipb6GDbesgTeLV6E5dgeQ3b3enP6Q82dFKjk=
+github.com/crgimenes/filo v0.1.6/go.mod h1:ddEEsNy9uY5ofqmpkn5JarShA7kNL0xb7/DXeIX0i3c=
 github.com/crgimenes/native v0.1.18 h1:zn0fFlskRWue3UOKhrhuedt07j+XX7wWceNRHEWiTGM=
 github.com/crgimenes/native v0.1.18/go.mod h1:uUxjYDLsE7dKUI/8TFPciygDWwBjNV+PxNXWtLAydsw=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
