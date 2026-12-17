@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/png"
 	"math"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,7 +39,6 @@ addEventListener('load', function() {
 		once.Do(func() {
 			go func() {
 				defer w.Terminate()
-				time.Sleep(900 * time.Millisecond) // loaded is not yet painted
 				result <- captureForTest(w, viewport)
 			}()
 		})
@@ -72,30 +70,32 @@ addEventListener('load', function() {
 // captureForTest runs off the UI thread and summarizes the capture for
 // TestSnapshot.
 func captureForTest(w WebView, viewport string) string {
-	s, ok := w.(Snapshotter)
-	if !ok {
-		return "not a Snapshotter"
+	refused := make(chan error, 1)
+	w.Dispatch(func() {
+		_, err := w.Snapshot()
+		refused <- err
+	})
+	err := <-refused
+	if !errors.Is(err, errSnapshotUIThread) {
+		return "on the UI thread: error = " + errString(err)
 	}
-	// Linux and Windows refuse a call from the UI thread at once. macOS has no
-	// such check, only its timeout, which is too slow to exercise here.
-	if runtime.GOOS != "darwin" {
-		refused := make(chan error, 1)
-		w.Dispatch(func() {
-			_, err := s.Snapshot()
-			refused <- err
-		})
-		err := <-refused
-		if !errors.Is(err, errSnapshotUIThread) {
-			return "on the UI thread: error = " + errString(err)
+	// Loaded is not yet painted: capture until the page's colors show up.
+	var data []byte
+	var img image.Image
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		data, err = w.Snapshot()
+		if err != nil {
+			return "error: " + err.Error()
 		}
-	}
-	data, err := s.Snapshot()
-	if err != nil {
-		return "error: " + err.Error()
-	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return "decode: " + err.Error()
+		img, err = png.Decode(bytes.NewReader(data))
+		if err != nil {
+			return "decode: " + err.Error()
+		}
+		if countColors(img) >= 2 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 	return fmt.Sprintf("w=%d h=%d colors=%d bytes=%d viewport=%s",
 		img.Bounds().Dx(), img.Bounds().Dy(), countColors(img), len(data), viewport)
@@ -131,7 +131,7 @@ func TestSnapshot(t *testing.T) {
 	if colors < 2 {
 		t.Fatalf("capture is blank (%d color): %s", colors, got)
 	}
-	// Device pixels, as Snapshotter documents: logical viewport x scale.
+	// Device pixels, as Snapshot documents: logical viewport x scale.
 	wantW, wantH := int(math.Round(float64(vw)*dpr)), int(math.Round(float64(vh)*dpr))
 	if abs(w-wantW) > 1 || abs(h-wantH) > 1 {
 		t.Fatalf("image is %dx%d, want %dx%d (viewport %dx%d at devicePixelRatio %g)", w, h, wantW, wantH, vw, vh, dpr)

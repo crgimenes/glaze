@@ -70,6 +70,7 @@ func (s *bindMethodsWebViewStub) Reload()                       {}
 func (s *bindMethodsWebViewStub) Stop()                         {}
 func (s *bindMethodsWebViewStub) Find(string, bool, func(bool)) {}
 func (s *bindMethodsWebViewStub) SetZoom(float64)               {}
+func (s *bindMethodsWebViewStub) Snapshot() ([]byte, error)     { return nil, nil }
 
 func (s *bindMethodsWebViewStub) SetHtml(_ string) {}
 

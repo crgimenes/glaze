@@ -498,10 +498,9 @@ func handlerInvoke(this, a, b uintptr) uintptr {
 // --- extra Win32 / COM functions (ole32, advapi32, user32 RECT) ------------
 
 var (
-	coInitializeEx func(reserved uintptr, coinit uint32) int32
-	coTaskMemFree  func(p uintptr)
-	coTaskMemAlloc func(n uintptr) uintptr
-	// createStreamOnHGlobal backs Snapshot's capture (see snapshot_windows.go).
+	coInitializeEx        func(reserved uintptr, coinit uint32) int32
+	coTaskMemFree         func(p uintptr)
+	coTaskMemAlloc        func(n uintptr) uintptr
 	createStreamOnHGlobal func(hGlobal uintptr, deleteOnRelease int32, out *uintptr) int32
 
 	regOpenKeyExW    func(key uintptr, subkey *uint16, opts, desired uint32, out *uintptr) int32

@@ -90,6 +90,24 @@ type WebView interface {
 	// stays with the web view across navigations. A no-op on Windows.
 	SetZoom(factor float64)
 
+	// Snapshot captures the visible viewport as PNG bytes, on every platform.
+	// The title bar, the borders and any part of the page scrolled out of view
+	// are left out.
+	//
+	// The image is in device pixels, not the logical units of SetSize and CSS:
+	// the viewport's size times the display's scale factor
+	// (window.devicePixelRatio at 100% zoom). An 800x600 viewport is an
+	// 800x600 PNG at scale 1, 1600x1200 on a Retina or 200% display and
+	// 1200x900 at 150% on Windows. Snapshot does not resample, and any DPI
+	// metadata in the PNG is not part of this contract.
+	//
+	// Unlike most methods, Snapshot blocks until the engine delivers the image
+	// on the UI thread, so call it from another goroutine (a Bind callback is
+	// one) while Run is running. From the UI thread it returns an error at
+	// once. A minimized window, or one created with Options.Hidden, may yield
+	// an error or a stale frame.
+	Snapshot() ([]byte, error)
+
 	// SetHtml sets the webview HTML directly.
 	// Example: w.SetHtml("<h1>Hello</h1>")
 	SetHtml(html string)

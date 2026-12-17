@@ -21,7 +21,6 @@ import (
 var (
 	webkitWebViewGetSnapshot       func(webview uintptr, region, options int32, cancellable, callback, userData uintptr)
 	webkitWebViewGetSnapshotFinish func(webview, result uintptr, gerr *uintptr) uintptr
-	gErrorFree                     func(gerr uintptr)
 
 	// GTK3: the result is a cairo_surface_t.
 	cairoSurfaceMapToImage     func(surface, extents uintptr) uintptr
@@ -62,8 +61,8 @@ type snapshotResult struct {
 	err error
 }
 
-// ensureSnapshotInit resolves the snapshot symbols once. libcairo is opened
-// only on the GTK3 stack, where GTK already has it in the process.
+// libcairo is opened only on the GTK3 stack, where GTK already has it in the
+// process.
 func ensureSnapshotInit() error {
 	err := ensureInit()
 	if err != nil {
@@ -118,12 +117,9 @@ func ensureSnapshotInit() error {
 	return snapshotInitErr
 }
 
-// Snapshot captures the visible viewport with webkit_web_view_get_snapshot and
-// returns PNG bytes. WebKitGTK renders the snapshot at the widget's device
-// scale, so the pixels are device pixels; see Snapshotter for the contract.
+// WebKitGTK renders the snapshot at the widget's device scale, which gives the
+// device pixels Snapshot documents.
 func (w *webview) Snapshot() ([]byte, error) {
-	// The completion callback runs on the GTK thread: waiting for it there
-	// would wait forever.
 	if onUIThread() {
 		return nil, errSnapshotUIThread
 	}

@@ -419,8 +419,8 @@ type webview struct {
 	scriptDone  bool
 	lastScript  string
 
-	// Snapshot state (snapshot_windows.go). snapshotMu serializes callers;
-	// the rest is the one capture in flight and belongs to the UI thread.
+	// snapshotMu serializes Snapshot callers; the capture fields belong to the
+	// UI thread.
 	snapshotMu    sync.Mutex
 	captureH      *comHandler
 	captureStream uintptr // IStream* that CapturePreview writes the PNG into

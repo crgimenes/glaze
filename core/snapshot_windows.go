@@ -42,7 +42,6 @@ func (i *iStream) seek(offset int64, origin uint32) (uint64, int32) {
 	return pos, int32(r)                                                                                                                 // #nosec G115 -- an HRESULT is 32 bits
 }
 
-// readAll returns everything written to the stream.
 func (i *iStream) readAll() ([]byte, error) {
 	size, hr := i.seek(0, streamSeekEnd)
 	if hr < 0 {
@@ -75,13 +74,9 @@ type snapshotResult struct {
 	err error
 }
 
-// Snapshot captures the visible viewport with ICoreWebView2::CapturePreview,
-// which encodes the PNG itself into an IStream, and returns those bytes.
-// WebView2 captures at the controller's rasterization scale, so the pixels are
-// device pixels; see Snapshotter for the contract.
+// WebView2 captures at the controller's rasterization scale, which gives the
+// device pixels Snapshot documents.
 func (w *webview) Snapshot() ([]byte, error) {
-	// The completion handler is invoked from the message loop: waiting for it
-	// on the UI thread would wait forever.
 	if onUIThread() {
 		return nil, errSnapshotUIThread
 	}
@@ -98,8 +93,7 @@ func (w *webview) Snapshot() ([]byte, error) {
 	}
 }
 
-// beginCapture starts the capture; finishCapture, called from the completion
-// handler, ends it. Both run on the UI thread.
+// UI thread only, like finishCapture.
 func (w *webview) beginCapture(done chan snapshotResult) {
 	if w.webview2 == 0 {
 		done <- snapshotResult{err: errSnapshotNoWebView}
