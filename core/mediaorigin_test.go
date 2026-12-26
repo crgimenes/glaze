@@ -22,7 +22,13 @@ var resMediaOrigin atomic.Value // string
 // devices, after OnMediaCapture granted only top.
 func mediaOriginScenario() string {
 	results := make(chan string, 8)
-	var top, other *httptest.Server
+	// The handler reads otherURL, so it is set before any server starts.
+	l, err := net.Listen("tcp", "localhost:0")
+	if err != nil {
+		return "listen: " + err.Error()
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	otherURL := "http://localhost:" + port
 	handler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		report := `function report(v) { new Image().src = "/r?v=" + encodeURIComponent(v); }`
 		switch r.URL.Path {
@@ -33,7 +39,7 @@ func mediaOriginScenario() string {
 			if r.URL.Path == "/deleg" {
 				allow = ` allow="camera; microphone"`
 			}
-			_, _ = fmt.Fprintf(rw, `<!DOCTYPE html><iframe%s src="%s/gum"></iframe>`, allow, other.URL)
+			_, _ = fmt.Fprintf(rw, `<!DOCTYPE html><iframe%s src="%s/gum"></iframe>`, allow, otherURL)
 		case "/gum":
 			_, _ = fmt.Fprintf(rw, `<!DOCTYPE html><script>%s
 if (!navigator.mediaDevices) report("no-mediadevices");
@@ -49,19 +55,13 @@ navigator.mediaDevices.enumerateDevices().then(function(ds) {
 </script>`, report)
 		}
 	})
-	top = httptest.NewServer(handler)
+	top := httptest.NewServer(handler)
 	defer top.Close()
-	other = httptest.NewUnstartedServer(handler)
-	l, err := net.Listen("tcp", "localhost:0")
-	if err != nil {
-		return "listen: " + err.Error()
-	}
+	other := httptest.NewUnstartedServer(handler)
+	_ = other.Listener.Close()
 	other.Listener = l
 	other.Start()
 	defer other.Close()
-	_, port, _ := net.SplitHostPort(l.Addr().String())
-	otherURL := "http://localhost:" + port
-	other.URL = otherURL
 
 	var asked []string
 	name := strings.NewReplacer(top.URL, "TOP", otherURL, "OTHER").Replace
